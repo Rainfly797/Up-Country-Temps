@@ -26,29 +26,28 @@ small{color:var(--mute);display:block}a{color:var(--cold)}
 <main>
 <h1>Up Country Temps</h1>
 <p><strong>Powered by RAINFLY</strong></p>
-<p>Georgetown Divide to the high country. Weather-service conditions captured Monday evening, December 28, 2026. These are not live sensor readings and do not update.</p>
+<p>Georgetown Divide to the high country.</p>
+<p id="status" role="status">Getting current conditions…</p>
 <div class="ctl">
 <select id="sort" aria-label="Sort by">
 <option value="elev:-1">Elevation, high to low</option><option value="elev:1">Elevation, low to high</option>
 <option value="temp:1">Temperature, coldest first</option><option value="temp:-1">Temperature, warmest first</option>
 </select>
-<button id="reset">Clear my readings</button>
+<button id="reset">Refresh</button>
 </div>
 <h2>Temperature map</h2>
 <canvas id="map" width="640" height="390" style="width:100%;border-radius:8px" role="img" aria-label="Map of station temperatures and snow"></canvas>
-<p>Blue is colder, orange is warmer. White marks areas near stations reporting snow Monday evening (Robbs Peak area and French Meadows). Duncan Peak reported light rain at 30.8°, so watch for ice.</p>
+<p>Blue is colder, orange is warmer. White marks areas near points where the weather model currently shows snow.</p>
 <p>This is a sketch, not a survey topo map. Contour lines and colors are estimated between the fourteen points, so canyons and ridges are missing. Don’t navigate by it.</p>
 <p><a href="https://worldview.earthdata.nasa.gov/?v=-121.1,38.8,-120.25,39.25" target="_blank" rel="noopener">See recent satellite imagery of this area on NASA Worldview</a>. Clouds can hide the ground.</p>
 <h2>Temperature now, °F</h2>
 <div class="box" id="chart"></div>
 <p>The dashed line marks freezing, 32°F.</p>
 <h2>Stations</h2>
-<div class="box"><table><thead><tr><th>Location</th><th><button data-k="elev">Elev. (ft)</button></th><th><button data-k="temp">Temp °F</button></th><th>Today high / low</th><th>Now</th><th>Tonight in/hr</th></tr><tbody id="rows"></tbody></table></div>
-<p>Have a sensor reading? Type it over a temperature. It is saved on this device and marked “yours”.</p>
+<div class="box"><table><thead><tr><th>Location</th><th><button data-k="elev">Elev. (ft)</button></th><th><button data-k="temp">Temp °F</button></th><th>Today high / low</th><th>Now</th><th>Precip in/hr</th></tr><tbody id="rows"></tbody></table></div>
+<p>Values are weather-model estimates from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> for each location, not sensor readings. Precipitation includes melted snow.</p>
 
-<p>“Tonight in/hr” is the forecast average for 7 p.m. to 7 a.m., as water (melted snow included). A measured current hourly rate was not available. Rubicon Road is placed near Wentworth Springs, and the American River Overlook near Cool.</p>
-<p>Buckeye Station 62 (“Buckeye 62” on the map) is Weather Underground station KCAGEORG28, the <a href="https://www.wunderground.com/weather/us/ca/georgetown/KCAGEORG28" target="_blank" rel="noopener">Georgetown Fire Station 62 sensor on Weather Underground</a>, read Monday evening, December 28.</p>
-<p>Elevations marked ~ are approximate. Sensor data: <a href="https://cdec.water.ca.gov/dynamicapp/staMeta?station_id=LON" target="_blank" rel="noopener">Loon Lake (LON)</a>, <a href="https://cdec.water.ca.gov/dynamicapp/staMeta?station_id=RBB" target="_blank" rel="noopener">Robbs Saddle (RBB)</a>.</p>
+<p>Elevations marked ~ are approximate. Sensor pages: <a href="https://cdec.water.ca.gov/dynamicapp/staMeta?station_id=LON" target="_blank" rel="noopener">Loon Lake (LON)</a>, <a href="https://cdec.water.ca.gov/dynamicapp/staMeta?station_id=RBB" target="_blank" rel="noopener">Robbs Saddle (RBB)</a>, <a href="https://www.wunderground.com/weather/us/ca/georgetown/KCAGEORG28" target="_blank" rel="noopener">Buckeye Station 62</a>.</p>
 </main>
 <script>
 // name, elevation, approximate?, temp, high, low
@@ -58,14 +57,14 @@ S.forEach((s,i)=>{s.now=["Rain","Rain","Light rain","Light snow","Mostly cloudy"
 [["Union Valley Reservoir",38.865,-120.44,4870,34.3,45.5,31.5,"Light rain",.33],["Rubicon Road",39.012,-120.33,6100,30.7,40.9,27,"Cloudy",.29],["Volcanoville",38.982,-120.79,3100,40.8,54.4,38.8,"Rain",.43],["Quintette",38.93,-120.7,4000,37.3,51.1,34.8,"Rain",.43],["American River Overlook",38.915,-121.035,1300,44,57.7,43.4,"Rain",.3]].forEach(([name,lat,lon,elev,base,hi,lo,now,night])=>{G.push([lat,lon]);S.push({name,elev,ap:1,base,hi,lo,now,night,rain:0})});
 G.push([38.923,-120.803]);S.push({name:"Buckeye Station 62",short:"Buckeye 62",elev:2910,ap:0,base:41,hi:55,lo:37,now:"Rain",night:null,rain:0});
 const KEY="uct-readings";let mine={},key="elev",dir=-1;
-try{mine=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+
 const $=id=>document.getElementById(id),temp=s=>mine[s.name]??s.base,color=t=>t<=32?"var(--cold)":"var(--mild)";
-function save(){try{localStorage.setItem(KEY,JSON.stringify(mine))}catch(e){}}
 function draw(){
+if(!ready)return;
 const list=[...S].sort((a,b)=>dir*(key=="temp"?temp(a)-temp(b):a[key]-b[key]));
 const t=list.map(temp),min=Math.min(20,...t),max=Math.max(50,...t),pct=v=>(v-min)/(max-min)*100;
 $("chart").innerHTML=list.map(s=>`<div class="row"><span>${s.name}<small>${s.ap?"~":""}${s.elev.toLocaleString()} ft</small></span><span class="track"><div class="bar" style="width:${pct(temp(s))}%;background:${color(temp(s))}"></div><i class="frz" style="left:${pct(32)}%"></i></span><b>${temp(s).toFixed(1)}°</b></div>`).join("");
-$("rows").innerHTML=list.map(s=>`<tr><td>${s.name}${s.name in mine?"<small>yours</small>":""}</td><td>${s.ap?"~":""}${s.elev.toLocaleString()}</td><td><input type="number" step="0.1" data-n="${s.name}" value="${temp(s)}" aria-label="${s.name} temperature" style="color:${color(temp(s))}"></td><td>${Math.round(s.hi)}° / ${Math.round(s.lo)}°</td><td>${s.now}</td><td>${s.night==null?"–":(s.night/12).toFixed(2)}</td></tr>`).join("");
+$("rows").innerHTML=list.map(s=>`<tr><td>${s.name}</td><td>${s.ap?"~":""}${s.elev.toLocaleString()}</td><td><b style="color:${color(temp(s))}">${temp(s).toFixed(1)}</b></td><td>${Math.round(s.hi)}° / ${Math.round(s.lo)}°</td><td>${s.now}</td><td>${s.rate==null?"–":s.rate.toFixed(2)}</td></tr>`).join("");
 $("sort").value=key+":"+dir;
 map();
 }
@@ -85,7 +84,18 @@ for(const p of P){c.textAlign=p.x>500||p.s.short?"right":"left";const x=p.x+(p.x
 }
 $("sort").onchange=e=>{const [k,d]=e.target.value.split(":");key=k;dir=+d;draw()};
 document.querySelectorAll("th button").forEach(b=>b.onclick=()=>{dir=key==b.dataset.k?-dir:-1;key=b.dataset.k;draw()});
-$("rows").onchange=e=>{const n=e.target.dataset.n,v=parseFloat(e.target.value);if(isNaN(v))delete mine[n];else mine[n]=v;save();draw()};
-$("reset").onclick=()=>{mine={};save();draw()};
-draw();
+$("reset").onclick=()=>location.reload();
+let ready=false;
+const list=f=>S.map(f).join(",");
+const WORD=c=>c>=95?"Thunderstorm":[71,73,75,77,85,86].includes(c)?"Snow":[56,57,66,67].includes(c)?"Freezing rain":c>=51?"Rain":c>=45?"Fog":c>=2?"Cloudy":"Clear";
+async function load(){
+try{
+const u="https://api.open-meteo.com/v1/forecast?latitude="+list((s,i)=>G[i][0])+"&longitude="+list((s,i)=>G[i][1])+"&elevation="+list(s=>Math.round(s.elev*.3048))+"&current=temperature_2m,weather_code,precipitation&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&temperature_unit=fahrenheit&precipitation_unit=inch&timezone=America%2FLos_Angeles";
+const r=await fetch(u,{cache:"no-store"});if(!r.ok)throw 0;
+const d=await r.json();
+S.forEach((s,i)=>{const c=d[i].current;s.base=c.temperature_2m;s.hi=d[i].daily.temperature_2m_max[0];s.lo=d[i].daily.temperature_2m_min[0];s.rate=c.precipitation*3600/c.interval;s.now=WORD(c.weather_code).replace("Snow","Light snow")});
+ready=true;$("status").textContent="Updated "+d[0].current.time.replace("T"," at ")+" Pacific.";draw();
+}catch(e){$("status").textContent="Could not get current conditions. Check your connection and refresh."}
+}
+load();
 </script>
